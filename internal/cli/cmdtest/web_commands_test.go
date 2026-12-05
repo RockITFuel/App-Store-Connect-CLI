@@ -355,6 +355,23 @@ func TestWebAuthMessagesCodeIsRegistered(t *testing.T) {
 	}
 }
 
+func TestWebAuthCodeFileIsRegistered(t *testing.T) {
+	root := RootCommand("1.2.3")
+	cmd := findSubcommand(root, "web", "auth", "code-file")
+	if cmd == nil {
+		t.Fatal("expected web auth code-file command")
+		return
+	}
+	for _, name := range []string{"path", "timeout"} {
+		if cmd.FlagSet.Lookup(name) == nil {
+			t.Fatalf("expected --%s flag on web auth code-file", name)
+		}
+	}
+	if cmd.FlagSet.Lookup("output") != nil {
+		t.Fatal("code-file prints a plain-text code and must not accept --output")
+	}
+}
+
 func TestWebAuthMessagesCodeInvalidFlagsExitUsage(t *testing.T) {
 	tests := []struct {
 		name    string

@@ -21,6 +21,7 @@ var webLeafExclusions = map[string]string{
 	"asc web auth export":        "Session cache transfer plumbing for other machines and CI.",
 	"asc web auth import":        "Session cache transfer plumbing for other machines and CI.",
 	"asc web auth messages-code": "2FA code helper for web auth login --two-factor-code-command, not a product workflow.",
+	"asc web auth code-file":     "2FA code helper for web auth login --two-factor-code-command, not a product workflow.",
 }
 
 func TestRun_CapabilitiesInventoryCoversWebLeaves(t *testing.T) {

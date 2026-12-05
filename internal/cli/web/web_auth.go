@@ -39,7 +39,10 @@ const (
 	// Apple for the current code, so it can ignore codes from earlier attempts.
 	webTwoFactorCodeRequestedAtEnv = "ASC_WEB_2FA_CODE_REQUESTED_AT"
 	webTwoFactorCommandTimeout     = 60 * time.Second
-	passwordReadPollInterval       = 100 * time.Millisecond
+	// webTwoFactorCodeTimeoutEnv raises the time budget of the 2FA code command
+	// without stretching every HTTP request the way ASC_TIMEOUT does.
+	webTwoFactorCodeTimeoutEnv = "ASC_WEB_2FA_CODE_TIMEOUT"
+	passwordReadPollInterval   = 100 * time.Millisecond
 )
 
 func webPasswordEnvDisplay() string {
@@ -405,6 +408,20 @@ func twoFactorCodeRequestedAt(ctx context.Context) (time.Time, bool) {
 	return requestedAt, ok
 }
 
+// webTwoFactorCodeBudget returns how long the 2FA code command may run:
+// ASC_WEB_2FA_CODE_TIMEOUT when set, otherwise the ASC_TIMEOUT-aware default.
+func webTwoFactorCodeBudget() (time.Duration, error) {
+	raw := strings.TrimSpace(os.Getenv(webTwoFactorCodeTimeoutEnv))
+	if raw == "" {
+		return shared.ResolveTimeoutSetting(shared.RequestTimeoutSetting, webTwoFactorCommandTimeout), nil
+	}
+	budget, err := time.ParseDuration(raw)
+	if err != nil || budget <= 0 {
+		return 0, fmt.Errorf("%s must be a positive duration such as 15m", webTwoFactorCodeTimeoutEnv)
+	}
+	return budget, nil
+}
+
 func readTwoFactorCodeFromCommand(ctx context.Context, command string) (string, error) {
 	command = strings.TrimSpace(command)
 	if command == "" {
@@ -413,7 +430,11 @@ func readTwoFactorCodeFromCommand(ctx context.Context, command string) (string, 
 	// Read before the timeout strip below, which drops layered context values.
 	requestedAt, hasRequestedAt := twoFactorCodeRequestedAt(ctx)
 
-	commandCtx, cancel := shared.ContextWithResolvedTimeout(shared.ContextWithoutTimeout(ctx), webTwoFactorCommandTimeout)
+	budget, err := webTwoFactorCodeBudget()
+	if err != nil {
+		return "", fmt.Errorf("2fa required: %w", err)
+	}
+	commandCtx, cancel := context.WithTimeout(shared.ContextWithoutTimeout(ctx), budget)
 	defer cancel()
 	cmd := shared.ShellCommand(commandCtx, command)
 
@@ -1791,6 +1812,7 @@ Manage Apple web-session authentication used by "asc web" commands.
 			newWebAuthStatusCommand(d),
 			newWebAuthCapabilitiesCommand(d),
 			newWebAuthMessagesCodeCommand(d),
+			newWebAuthCodeFileCommand(d),
 			newWebAuthExportCommand(d),
 			newWebAuthImportCommand(d),
 			newWebAuthLogoutCommand(d),
@@ -1870,6 +1892,12 @@ Automatic sign-in:
     error -20209), other web commands pause automatic sign-in for 1 hour; unlock
     the account at https://iforgot.apple.com, then run this command
 
+2FA code command time budget:
+  - the code command runs for at most 60s (ASC_TIMEOUT also changes this, and
+    every HTTP request with it)
+  - ASC_WEB_2FA_CODE_TIMEOUT (a Go duration such as 15m) sets only this budget
+  - asc web auth code-file reads a code that an agent writes to a private file
+
 Phone-code fallback (including SMS):
   - interactive: if Apple offers a registered phone fallback, enter an incorrect trusted-device code once
   - Apple then delivers a phone verification code and asc prompts again
@@ -1908,7 +1936,10 @@ Examples:
   asc web auth login --apple-id "user@example.com" --two-factor-method sms --two-factor-code-command "/path/to/read-apple-sms-code"
 
   # macOS: read an SMS code forwarded to this Mac's Messages app
-  asc web auth login --apple-id "user@example.com" --two-factor-method sms --two-factor-code-command "asc web auth messages-code"`,
+  asc web auth login --apple-id "user@example.com" --two-factor-method sms --two-factor-code-command "asc web auth messages-code"
+
+  # Agents: wait up to 15m for a person's code, which the agent writes into a file
+  ASC_WEB_2FA_CODE_TIMEOUT=15m asc web auth login --apple-id "user@example.com" --two-factor-code-command "asc web auth code-file --path ~/.asc/2fa-code"`,
 			webAppleIDEnv,
 			webPasswordEnvDisplay(),
 			webDontStorePasswordEnv,
