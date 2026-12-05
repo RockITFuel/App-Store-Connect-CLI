@@ -49,7 +49,7 @@ func newWebProvidersListCommand(d *shared.Deps) *ffcli.Command {
 		LongHelp: `List every App Store Connect provider (team) of the web session's Apple
 Account with its numeric ID, public ID and name, and mark the current one.
 
-Pass --provider-name, --public-provider-id or --provider-id to switch the cached
+Pass --team-id, --provider-name, --public-provider-id or --provider-id to switch the cached
 session to that provider first; later asc web commands then act for it.
 
 Examples:

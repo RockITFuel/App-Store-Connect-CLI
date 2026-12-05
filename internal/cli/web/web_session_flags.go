@@ -22,6 +22,7 @@ type webSessionFlags struct {
 	providerID           *int64
 	publicProviderID     *string
 	providerName         *string
+	teamID               *string
 	sessionFromEnv       *bool
 }
 
@@ -34,6 +35,7 @@ func bindWebSessionFlags(fs *flag.FlagSet) webSessionFlags {
 		providerID:           fs.Int64("provider-id", 0, "Numeric App Store Connect provider ID to select for this web session"),
 		publicProviderID:     fs.String("public-provider-id", "", "Public App Store Connect provider/team ID to select for this web session"),
 		providerName:         fs.String("provider-name", "", "App Store Connect provider/team name to select for this web session (see asc web providers list)"),
+		teamID:               fs.String("team-id", "", "Apple Developer team ID (for example 6FAXYLS9YD) of the App Store Connect provider to select for this web session"),
 	}
 }
 
@@ -108,10 +110,15 @@ func providerSelectionFromFlags(flags webSessionFlags) webcore.ProviderSelection
 	if flags.providerName != nil {
 		providerName = *flags.providerName
 	}
+	var teamID string
+	if flags.teamID != nil {
+		teamID = *flags.teamID
+	}
 	return webcore.ProviderSelection{
 		ProviderID:       providerID,
 		PublicProviderID: publicProviderID,
 		ProviderName:     providerName,
+		TeamID:           teamID,
 	}
 }
 

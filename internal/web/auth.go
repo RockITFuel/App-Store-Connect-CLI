@@ -154,14 +154,18 @@ type AuthSession struct {
 // session should use. ProviderID is Apple's numeric provider id; PublicProviderID
 // is the public team/provider id users usually recognize.
 // ProviderName matches the provider's display name, case-insensitively.
+// TeamID is the 10-character Apple Developer team ID; it is resolved to a team
+// name through the Developer Portal team list and then matched like
+// ProviderName, because providers expose no team ID of their own.
 type ProviderSelection struct {
 	ProviderID       int64
 	PublicProviderID string
 	ProviderName     string
+	TeamID           string
 }
 
 func (s ProviderSelection) empty() bool {
-	return s.ProviderID == 0 && strings.TrimSpace(s.PublicProviderID) == "" && strings.TrimSpace(s.ProviderName) == ""
+	return s.ProviderID == 0 && strings.TrimSpace(s.PublicProviderID) == "" && strings.TrimSpace(s.ProviderName) == "" && strings.TrimSpace(s.TeamID) == ""
 }
 
 // LoginCredentials holds Apple ID credentials.
@@ -1413,6 +1417,9 @@ func providerSelectionDescription(selection ProviderSelection) string {
 	if name := strings.TrimSpace(selection.ProviderName); name != "" {
 		parts = append(parts, fmt.Sprintf("provider-name=%q", name))
 	}
+	if teamID := strings.TrimSpace(selection.TeamID); teamID != "" {
+		parts = append(parts, fmt.Sprintf("team-id=%s", teamID))
+	}
 	return strings.Join(parts, " ")
 }
 
@@ -1545,6 +1552,36 @@ func resolveProviderSelectionByID(info *sessionInfo, selection ProviderSelection
 	return *matched, nil
 }
 
+// resolveTeamIDSelection turns a Developer team ID into the exact team name the
+// matching App Store Connect provider carries. It fails when the team is not on
+// the account or when another name selector disagrees with it.
+func resolveTeamIDSelection(teams []asc.WebDeveloperTeam, selection ProviderSelection) (ProviderSelection, error) {
+	teamID := strings.TrimSpace(selection.TeamID)
+	if teamID == "" {
+		return selection, nil
+	}
+	var team *asc.WebDeveloperTeam
+	listed := make([]string, 0, len(teams))
+	for i := range teams {
+		listed = append(listed, fmt.Sprintf("%s / %s", teams[i].TeamID, teams[i].Name))
+		if team == nil && strings.EqualFold(strings.TrimSpace(teams[i].TeamID), teamID) {
+			team = &teams[i]
+		}
+	}
+	if team == nil {
+		return ProviderSelection{}, newInvalidProviderSelectionError("team-id %q is not a Developer Portal team of this Apple Account (available: %s)", teamID, strings.Join(listed, ", "))
+	}
+	name := strings.TrimSpace(team.Name)
+	if name == "" {
+		return ProviderSelection{}, newInvalidProviderSelectionError("team-id %q has no team name in the Developer Portal, so its provider cannot be matched; use --public-provider-id or --provider-id", teamID)
+	}
+	if given := strings.TrimSpace(selection.ProviderName); given != "" && !strings.EqualFold(given, name) {
+		return ProviderSelection{}, newInvalidProviderSelectionError("provider selection mismatch: team-id %q is %q, not provider-name %q", teamID, name, given)
+	}
+	selection.ProviderName = name
+	return selection, nil
+}
+
 // SessionProvider is one App Store Connect provider (team) the web session's
 // Apple Account can act for.
 type SessionProvider struct {
@@ -1589,6 +1626,16 @@ func SelectProvider(ctx context.Context, session *AuthSession, selection Provide
 	}
 	if session == nil || session.Client == nil {
 		return fmt.Errorf("web session is required")
+	}
+
+	if strings.TrimSpace(selection.TeamID) != "" {
+		teams, err := NewClient(session).ListDeveloperPortalTeams(ctx)
+		if err != nil {
+			return fmt.Errorf("failed to list Developer Portal teams for team-id %q: %w", strings.TrimSpace(selection.TeamID), err)
+		}
+		if selection, err = resolveTeamIDSelection(teams.Teams, selection); err != nil {
+			return err
+		}
 	}
 
 	info, err := getSessionInfo(ctx, session.Client)

@@ -506,12 +506,18 @@ asc web teams list --output json
 App Store Connect web commands, such as `asc web apps create`, act for the
 session's current App Store Connect provider (team). `asc web providers list`
 lists every provider of the Apple Account and marks the current one. Every
-`asc web` command takes `--provider-name`, `--public-provider-id` or
-`--provider-id` to switch the cached session to a provider first.
+`asc web` command takes `--team-id`, `--provider-name`, `--public-provider-id`
+or `--provider-id` to switch the cached session to a provider first.
+`--team-id` takes the 10-character Developer team ID (for example `6FAXYLS9YD`):
+asc finds the team's name in the Developer Portal team list
+(`asc web teams list`) and selects the provider with that exact name. It fails
+when the team is unknown, when no or several providers carry that name, or when
+another selector names a different provider.
 
 ```bash
 asc web providers list
 asc web providers list --provider-name "Example Inc."
+asc web providers list --team-id 6FAXYLS9YD
 asc web apps create --name "My App" --bundle-id com.example.app --sku MYAPP1 --provider-name "Example Inc."
 ```
 

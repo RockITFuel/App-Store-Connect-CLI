@@ -1716,6 +1716,9 @@ func selectResolvedWebSessionProviderWith(ctx context.Context, d *shared.Deps, s
 		if strings.TrimSpace(selection.ProviderName) != "" {
 			parameter = "--provider-name"
 		}
+		if strings.TrimSpace(selection.TeamID) != "" {
+			parameter = "--team-id"
+		}
 		return shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticInvalidInput, parameter)
 	}
 	if err := persistWebSessionFn(session); err != nil {
@@ -1752,7 +1755,7 @@ func resolveSessionWithoutPersist(ctx context.Context, d *shared.Deps, appleID, 
 }
 
 func hasProviderSelection(selection webcore.ProviderSelection) bool {
-	return selection.ProviderID != 0 || strings.TrimSpace(selection.PublicProviderID) != "" || strings.TrimSpace(selection.ProviderName) != ""
+	return selection.ProviderID != 0 || strings.TrimSpace(selection.PublicProviderID) != "" || strings.TrimSpace(selection.ProviderName) != "" || strings.TrimSpace(selection.TeamID) != ""
 }
 
 func callResolveSessionForProviderSelectionWith(ctx context.Context, d *shared.Deps, appleID, password, twoFactorCode, twoFactorCodeCommand string, selection webcore.ProviderSelection) (*webcore.AuthSession, string, error) {
@@ -1808,11 +1811,12 @@ func newWebAuthLoginCommand(d *shared.Deps) *ffcli.Command {
 	providerID := fs.Int64("provider-id", 0, "Numeric App Store Connect provider ID to select for this web session")
 	publicProviderID := fs.String("public-provider-id", "", "Public App Store Connect provider/team ID to select for this web session")
 	providerName := fs.String("provider-name", "", "App Store Connect provider/team name to select for this web session")
+	teamID := fs.String("team-id", "", "Apple Developer team ID (for example 6FAXYLS9YD) of the App Store Connect provider to select for this web session")
 	output := d.BindOutputFlags(fs)
 
 	return &ffcli.Command{
 		Name:       "login",
-		ShortUsage: "asc web auth login [--apple-id EMAIL] [--public-provider-id TEAM_ID]",
+		ShortUsage: "asc web auth login [--apple-id EMAIL] [--public-provider-id ID | --team-id TEAM_ID]",
 		ShortHelp:  "Authenticate Apple web session.",
 		LongHelp: fmt.Sprintf(
 			`WEB SESSION WORKFLOWS
@@ -1887,6 +1891,9 @@ Provider selection:
   - --public-provider-id selects the public App Store Connect provider/team ID
   - --provider-id selects Apple's numeric App Store Connect provider ID
   - --provider-name selects the provider by its exact name
+  - --team-id selects the provider of an Apple Developer team ID such as
+    6FAXYLS9YD: asc looks the team's name up in the Developer Portal and selects
+    the provider with that exact name (asc web teams list shows team IDs)
   - asc web providers list shows every provider of the Apple Account
 
 Examples:
@@ -1926,6 +1933,7 @@ Examples:
 				ProviderID:       *providerID,
 				PublicProviderID: *publicProviderID,
 				ProviderName:     *providerName,
+				TeamID:           *teamID,
 			}
 			signInCtx := contextWithTwoFactorPreference(contextForWebSignIn(ctx), preference)
 			session, source, err := callResolveSessionForProviderSelectionWith(signInCtx, d, *appleID, "", "", *twoFactorCodeCommand, selection)
