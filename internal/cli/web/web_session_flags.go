@@ -35,7 +35,7 @@ func bindWebSessionFlags(fs *flag.FlagSet) webSessionFlags {
 		providerID:           fs.Int64("provider-id", 0, "Numeric App Store Connect provider ID to select for this web session"),
 		publicProviderID:     fs.String("public-provider-id", "", "Public App Store Connect provider/team ID to select for this web session"),
 		providerName:         fs.String("provider-name", "", "App Store Connect provider/team name to select for this web session (see asc web providers list)"),
-		teamID:               fs.String("team-id", "", "Apple Developer team ID (for example 6FAXYLS9YD) of the App Store Connect provider to select for this web session"),
+		teamID:               fs.String("team-id", "", "Apple Developer team ID (for example A1B2C3D4E5) of the App Store Connect provider to select for this web session"),
 	}
 }
 

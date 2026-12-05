@@ -1833,7 +1833,7 @@ func newWebAuthLoginCommand(d *shared.Deps) *ffcli.Command {
 	providerID := fs.Int64("provider-id", 0, "Numeric App Store Connect provider ID to select for this web session")
 	publicProviderID := fs.String("public-provider-id", "", "Public App Store Connect provider/team ID to select for this web session")
 	providerName := fs.String("provider-name", "", "App Store Connect provider/team name to select for this web session")
-	teamID := fs.String("team-id", "", "Apple Developer team ID (for example 6FAXYLS9YD) of the App Store Connect provider to select for this web session")
+	teamID := fs.String("team-id", "", "Apple Developer team ID (for example A1B2C3D4E5) of the App Store Connect provider to select for this web session")
 	output := d.BindOutputFlags(fs)
 
 	return &ffcli.Command{
@@ -1920,7 +1920,7 @@ Provider selection:
   - --provider-id selects Apple's numeric App Store Connect provider ID
   - --provider-name selects the provider by its exact name
   - --team-id selects the provider of an Apple Developer team ID such as
-    6FAXYLS9YD: asc looks the team's name up in the Developer Portal and selects
+    A1B2C3D4E5: asc looks the team's name up in the Developer Portal and selects
     the provider with that exact name (asc web teams list shows team IDs)
   - asc web providers list shows every provider of the Apple Account
 

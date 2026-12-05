@@ -257,7 +257,7 @@ func newWebAppsCreateCommand(d *shared.Deps) *ffcli.Command {
 	providerID := fs.Int64("provider-id", 0, "Numeric App Store Connect provider ID to create the app for")
 	publicProviderID := fs.String("public-provider-id", "", "Public App Store Connect provider/team ID to create the app for")
 	providerName := fs.String("provider-name", "", "App Store Connect provider/team name to create the app for (see asc web providers list)")
-	teamID := fs.String("team-id", "", "Apple Developer team ID (for example 6FAXYLS9YD) of the App Store Connect provider to create the app for")
+	teamID := fs.String("team-id", "", "Apple Developer team ID (for example A1B2C3D4E5) of the App Store Connect provider to create the app for")
 	autoRename := fs.Bool("auto-rename", true, "Retry with unique name suffix if app name is already taken")
 	ifExists := shared.BindIfExistsFlag(fs, webAppCreateIfExistsModes...)
 	access := fs.String("access", "", "App access after create: full or limited")

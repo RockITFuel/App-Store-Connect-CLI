@@ -64,7 +64,7 @@ func TestSelectProviderByTeamID(t *testing.T) {
 		`{"providerId":2,"publicProviderId":"TWO1","name":"Example Works B.V."},` +
 		`{"providerId":3,"publicProviderId":"DUP1","name":"Twin"},` +
 		`{"providerId":4,"publicProviderId":"DUP2","name":"Twin"}],"user":{"emailAddress":"user@example.com"}}`
-	const teams = `{"teams":[{"teamId":"6FAXYLS9YD","name":"Example Works B.V.","status":"active"},` +
+	const teams = `{"teams":[{"teamId":"A1B2C3D4E5","name":"Example Works B.V.","status":"active"},` +
 		`{"teamId":"AAAAAAAAAA","name":"Example Films B.V.","status":"active"},` +
 		`{"teamId":"TWINTEAM01","name":"Twin","status":"active"},` +
 		`{"teamId":"NOPROVIDER","name":"Nobody","status":"active"}]}`
@@ -74,14 +74,14 @@ func TestSelectProviderByTeamID(t *testing.T) {
 		selection ProviderSelection
 		want      string
 	}{
-		{"match", ProviderSelection{TeamID: " 6faxyls9yd "}, ""},
-		{"match with agreeing name", ProviderSelection{TeamID: "6FAXYLS9YD", ProviderName: "example works b.v."}, ""},
-		{"unknown team", ProviderSelection{TeamID: "ZZZZZZZZZZ"}, "6FAXYLS9YD / Example Works B.V."},
+		{"match", ProviderSelection{TeamID: " a1b2c3d4e5 "}, ""},
+		{"match with agreeing name", ProviderSelection{TeamID: "A1B2C3D4E5", ProviderName: "example works b.v."}, ""},
+		{"unknown team", ProviderSelection{TeamID: "ZZZZZZZZZZ"}, "A1B2C3D4E5 / Example Works B.V."},
 		{"no provider with the team name", ProviderSelection{TeamID: "NOPROVIDER"}, "did not match any available providers"},
 		{"several providers with the team name", ProviderSelection{TeamID: "TWINTEAM01"}, "matches several providers"},
-		{"conflicts with provider-name", ProviderSelection{TeamID: "6FAXYLS9YD", ProviderName: "Twin"}, "not provider-name"},
-		{"conflicts with public-provider-id", ProviderSelection{TeamID: "6FAXYLS9YD", PublicProviderID: "ONE1"}, "provider selection mismatch"},
-		{"conflicts with provider-id", ProviderSelection{TeamID: "6FAXYLS9YD", ProviderID: 1}, "provider selection mismatch"},
+		{"conflicts with provider-name", ProviderSelection{TeamID: "A1B2C3D4E5", ProviderName: "Twin"}, "not provider-name"},
+		{"conflicts with public-provider-id", ProviderSelection{TeamID: "A1B2C3D4E5", PublicProviderID: "ONE1"}, "provider selection mismatch"},
+		{"conflicts with provider-id", ProviderSelection{TeamID: "A1B2C3D4E5", ProviderID: 1}, "provider selection mismatch"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			client := &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
