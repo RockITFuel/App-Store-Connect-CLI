@@ -281,6 +281,17 @@ code completes this sign-in.
 asc web auth login --apple-id "user@example.com" --two-factor-method sms --two-factor-code-command "/path/to/read-apple-sms-code"
 ```
 
+When an agent has to ask a person for the code, `asc web auth code-file --path
+FILE` waits for FILE, prints only its digits, and removes it. FILE must be a
+regular file you own with no group or world access (a symlink is refused), and
+a file written before the login asked for the code is ignored. The code command
+stops after 60s by default; `ASC_WEB_2FA_CODE_TIMEOUT` raises that budget
+without changing the HTTP request timeout.
+
+```bash
+ASC_WEB_2FA_CODE_TIMEOUT=15m asc web auth login --apple-id "user@example.com" --two-factor-code-command "asc web auth code-file --path ~/.asc/2fa-code"
+```
+
 For a code-based login with no terminal, set `ASC_WEB_PASSWORD` and
 `ASC_WEB_2FA_CODE_COMMAND`. The password variable is consulted after the
 cached session and before the saved-password store and the interactive prompt,
@@ -506,12 +517,18 @@ asc web teams list --output json
 App Store Connect web commands, such as `asc web apps create`, act for the
 session's current App Store Connect provider (team). `asc web providers list`
 lists every provider of the Apple Account and marks the current one. Every
-`asc web` command takes `--provider-name`, `--public-provider-id` or
-`--provider-id` to switch the cached session to a provider first.
+`asc web` command takes `--team-id`, `--provider-name`, `--public-provider-id`
+or `--provider-id` to switch the cached session to a provider first.
+`--team-id` takes the 10-character Developer team ID (for example `A1B2C3D4E5`):
+asc finds the team's name in the Developer Portal team list
+(`asc web teams list`) and selects the provider with that exact name. It fails
+when the team is unknown, when no or several providers carry that name, or when
+another selector names a different provider.
 
 ```bash
 asc web providers list
 asc web providers list --provider-name "Example Inc."
+asc web providers list --team-id A1B2C3D4E5
 asc web apps create --name "My App" --bundle-id com.example.app --sku MYAPP1 --provider-name "Example Inc."
 ```
 

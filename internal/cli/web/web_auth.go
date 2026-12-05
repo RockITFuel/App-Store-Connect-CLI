@@ -39,7 +39,10 @@ const (
 	// Apple for the current code, so it can ignore codes from earlier attempts.
 	webTwoFactorCodeRequestedAtEnv = "ASC_WEB_2FA_CODE_REQUESTED_AT"
 	webTwoFactorCommandTimeout     = 60 * time.Second
-	passwordReadPollInterval       = 100 * time.Millisecond
+	// webTwoFactorCodeTimeoutEnv raises the time budget of the 2FA code command
+	// without stretching every HTTP request the way ASC_TIMEOUT does.
+	webTwoFactorCodeTimeoutEnv = "ASC_WEB_2FA_CODE_TIMEOUT"
+	passwordReadPollInterval   = 100 * time.Millisecond
 )
 
 func webPasswordEnvDisplay() string {
@@ -405,6 +408,20 @@ func twoFactorCodeRequestedAt(ctx context.Context) (time.Time, bool) {
 	return requestedAt, ok
 }
 
+// webTwoFactorCodeBudget returns how long the 2FA code command may run:
+// ASC_WEB_2FA_CODE_TIMEOUT when set, otherwise the ASC_TIMEOUT-aware default.
+func webTwoFactorCodeBudget() (time.Duration, error) {
+	raw := strings.TrimSpace(os.Getenv(webTwoFactorCodeTimeoutEnv))
+	if raw == "" {
+		return shared.ResolveTimeoutSetting(shared.RequestTimeoutSetting, webTwoFactorCommandTimeout), nil
+	}
+	budget, err := time.ParseDuration(raw)
+	if err != nil || budget <= 0 {
+		return 0, fmt.Errorf("%s must be a positive duration such as 15m", webTwoFactorCodeTimeoutEnv)
+	}
+	return budget, nil
+}
+
 func readTwoFactorCodeFromCommand(ctx context.Context, command string) (string, error) {
 	command = strings.TrimSpace(command)
 	if command == "" {
@@ -413,7 +430,11 @@ func readTwoFactorCodeFromCommand(ctx context.Context, command string) (string, 
 	// Read before the timeout strip below, which drops layered context values.
 	requestedAt, hasRequestedAt := twoFactorCodeRequestedAt(ctx)
 
-	commandCtx, cancel := shared.ContextWithResolvedTimeout(shared.ContextWithoutTimeout(ctx), webTwoFactorCommandTimeout)
+	budget, err := webTwoFactorCodeBudget()
+	if err != nil {
+		return "", fmt.Errorf("2fa required: %w", err)
+	}
+	commandCtx, cancel := context.WithTimeout(shared.ContextWithoutTimeout(ctx), budget)
 	defer cancel()
 	cmd := shared.ShellCommand(commandCtx, command)
 
@@ -1716,6 +1737,9 @@ func selectResolvedWebSessionProviderWith(ctx context.Context, d *shared.Deps, s
 		if strings.TrimSpace(selection.ProviderName) != "" {
 			parameter = "--provider-name"
 		}
+		if strings.TrimSpace(selection.TeamID) != "" {
+			parameter = "--team-id"
+		}
 		return shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticInvalidInput, parameter)
 	}
 	if err := persistWebSessionFn(session); err != nil {
@@ -1752,7 +1776,7 @@ func resolveSessionWithoutPersist(ctx context.Context, d *shared.Deps, appleID, 
 }
 
 func hasProviderSelection(selection webcore.ProviderSelection) bool {
-	return selection.ProviderID != 0 || strings.TrimSpace(selection.PublicProviderID) != "" || strings.TrimSpace(selection.ProviderName) != ""
+	return selection.ProviderID != 0 || strings.TrimSpace(selection.PublicProviderID) != "" || strings.TrimSpace(selection.ProviderName) != "" || strings.TrimSpace(selection.TeamID) != ""
 }
 
 func callResolveSessionForProviderSelectionWith(ctx context.Context, d *shared.Deps, appleID, password, twoFactorCode, twoFactorCodeCommand string, selection webcore.ProviderSelection) (*webcore.AuthSession, string, error) {
@@ -1788,6 +1812,7 @@ Manage Apple web-session authentication used by "asc web" commands.
 			newWebAuthStatusCommand(d),
 			newWebAuthCapabilitiesCommand(d),
 			newWebAuthMessagesCodeCommand(d),
+			newWebAuthCodeFileCommand(d),
 			newWebAuthExportCommand(d),
 			newWebAuthImportCommand(d),
 			newWebAuthLogoutCommand(d),
@@ -1808,11 +1833,12 @@ func newWebAuthLoginCommand(d *shared.Deps) *ffcli.Command {
 	providerID := fs.Int64("provider-id", 0, "Numeric App Store Connect provider ID to select for this web session")
 	publicProviderID := fs.String("public-provider-id", "", "Public App Store Connect provider/team ID to select for this web session")
 	providerName := fs.String("provider-name", "", "App Store Connect provider/team name to select for this web session")
+	teamID := fs.String("team-id", "", "Apple Developer team ID (for example A1B2C3D4E5) of the App Store Connect provider to select for this web session")
 	output := d.BindOutputFlags(fs)
 
 	return &ffcli.Command{
 		Name:       "login",
-		ShortUsage: "asc web auth login [--apple-id EMAIL] [--public-provider-id TEAM_ID]",
+		ShortUsage: "asc web auth login [--apple-id EMAIL] [--public-provider-id ID | --team-id TEAM_ID]",
 		ShortHelp:  "Authenticate Apple web session.",
 		LongHelp: fmt.Sprintf(
 			`WEB SESSION WORKFLOWS
@@ -1866,6 +1892,12 @@ Automatic sign-in:
     error -20209), other web commands pause automatic sign-in for 1 hour; unlock
     the account at https://iforgot.apple.com, then run this command
 
+2FA code command time budget:
+  - the code command runs for at most 60s (ASC_TIMEOUT also changes this, and
+    every HTTP request with it)
+  - ASC_WEB_2FA_CODE_TIMEOUT (a Go duration such as 15m) sets only this budget
+  - asc web auth code-file reads a code that an agent writes to a private file
+
 Phone-code fallback (including SMS):
   - interactive: if Apple offers a registered phone fallback, enter an incorrect trusted-device code once
   - Apple then delivers a phone verification code and asc prompts again
@@ -1887,6 +1919,9 @@ Provider selection:
   - --public-provider-id selects the public App Store Connect provider/team ID
   - --provider-id selects Apple's numeric App Store Connect provider ID
   - --provider-name selects the provider by its exact name
+  - --team-id selects the provider of an Apple Developer team ID such as
+    A1B2C3D4E5: asc looks the team's name up in the Developer Portal and selects
+    the provider with that exact name (asc web teams list shows team IDs)
   - asc web providers list shows every provider of the Apple Account
 
 Examples:
@@ -1901,7 +1936,10 @@ Examples:
   asc web auth login --apple-id "user@example.com" --two-factor-method sms --two-factor-code-command "/path/to/read-apple-sms-code"
 
   # macOS: read an SMS code forwarded to this Mac's Messages app
-  asc web auth login --apple-id "user@example.com" --two-factor-method sms --two-factor-code-command "asc web auth messages-code"`,
+  asc web auth login --apple-id "user@example.com" --two-factor-method sms --two-factor-code-command "asc web auth messages-code"
+
+  # Agents: wait up to 15m for a person's code, which the agent writes into a file
+  ASC_WEB_2FA_CODE_TIMEOUT=15m asc web auth login --apple-id "user@example.com" --two-factor-code-command "asc web auth code-file --path ~/.asc/2fa-code"`,
 			webAppleIDEnv,
 			webPasswordEnvDisplay(),
 			webDontStorePasswordEnv,
@@ -1926,6 +1964,7 @@ Examples:
 				ProviderID:       *providerID,
 				PublicProviderID: *publicProviderID,
 				ProviderName:     *providerName,
+				TeamID:           *teamID,
 			}
 			signInCtx := contextWithTwoFactorPreference(contextForWebSignIn(ctx), preference)
 			session, source, err := callResolveSessionForProviderSelectionWith(signInCtx, d, *appleID, "", "", *twoFactorCodeCommand, selection)

@@ -253,6 +253,15 @@ They do not replace `ASC_KEY_ID`, `ASC_ISSUER_ID`, or the other API credentials.
   received after it unless `--since` is passed.
 </ParamField>
 
+<ParamField path="ASC_WEB_2FA_CODE_TIMEOUT" type="string">
+  Time budget of the 2FA code command, as a Go duration such as `15m`
+
+  The code command stops after 60s by default, and `ASC_TIMEOUT` also changes
+  that, together with every HTTP request. This sets only the code command's
+  budget. Use it with `asc web auth code-file --path FILE` when an agent has to
+  ask a person for the code and writes it into FILE.
+</ParamField>
+
 <ParamField path="ASC_WEB_BROKER_URL" type="string">
   Base URL of a web session broker that holds the Apple web session
 

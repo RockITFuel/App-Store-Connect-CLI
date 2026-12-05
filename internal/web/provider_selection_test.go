@@ -57,3 +57,56 @@ func TestListSessionProvidersMarksCurrent(t *testing.T) {
 		t.Fatalf("providers = %+v", providers)
 	}
 }
+
+func TestSelectProviderByTeamID(t *testing.T) {
+	const session = `{"provider":{"providerId":2,"publicProviderId":"TWO1","name":"Example Works B.V."},"availableProviders":[` +
+		`{"providerId":1,"publicProviderId":"ONE1","name":"Example Films B.V."},` +
+		`{"providerId":2,"publicProviderId":"TWO1","name":"Example Works B.V."},` +
+		`{"providerId":3,"publicProviderId":"DUP1","name":"Twin"},` +
+		`{"providerId":4,"publicProviderId":"DUP2","name":"Twin"}],"user":{"emailAddress":"user@example.com"}}`
+	const teams = `{"teams":[{"teamId":"A1B2C3D4E5","name":"Example Works B.V.","status":"active"},` +
+		`{"teamId":"AAAAAAAAAA","name":"Example Films B.V.","status":"active"},` +
+		`{"teamId":"TWINTEAM01","name":"Twin","status":"active"},` +
+		`{"teamId":"NOPROVIDER","name":"Nobody","status":"active"}]}`
+
+	for _, tc := range []struct {
+		name      string
+		selection ProviderSelection
+		want      string
+	}{
+		{"match", ProviderSelection{TeamID: " a1b2c3d4e5 "}, ""},
+		{"match with agreeing name", ProviderSelection{TeamID: "A1B2C3D4E5", ProviderName: "example works b.v."}, ""},
+		{"unknown team", ProviderSelection{TeamID: "ZZZZZZZZZZ"}, "A1B2C3D4E5 / Example Works B.V."},
+		{"no provider with the team name", ProviderSelection{TeamID: "NOPROVIDER"}, "did not match any available providers"},
+		{"several providers with the team name", ProviderSelection{TeamID: "TWINTEAM01"}, "matches several providers"},
+		{"conflicts with provider-name", ProviderSelection{TeamID: "A1B2C3D4E5", ProviderName: "Twin"}, "not provider-name"},
+		{"conflicts with public-provider-id", ProviderSelection{TeamID: "A1B2C3D4E5", PublicProviderID: "ONE1"}, "provider selection mismatch"},
+		{"conflicts with provider-id", ProviderSelection{TeamID: "A1B2C3D4E5", ProviderID: 1}, "provider selection mismatch"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			client := &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				switch req.URL.Path {
+				case developerPortalTeamsPath:
+					return jsonResponse(http.StatusOK, []byte(teams), nil), nil
+				case "/olympus/v1/session":
+					if req.Method != http.MethodGet {
+						t.Fatalf("unexpected %s %s: the selected provider is already current", req.Method, req.URL)
+					}
+					return jsonResponse(http.StatusOK, []byte(session), nil), nil
+				}
+				t.Fatalf("unexpected request %s %s", req.Method, req.URL)
+				return nil, nil
+			})}
+			err := SelectProvider(context.Background(), &AuthSession{Client: client}, tc.selection)
+			if tc.want == "" {
+				if err != nil {
+					t.Fatalf("SelectProvider() error = %v", err)
+				}
+				return
+			}
+			if !errors.Is(err, ErrInvalidProviderSelection) || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("error = %v, want invalid selection containing %q", err, tc.want)
+			}
+		})
+	}
+}

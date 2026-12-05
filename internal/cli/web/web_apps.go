@@ -257,6 +257,7 @@ func newWebAppsCreateCommand(d *shared.Deps) *ffcli.Command {
 	providerID := fs.Int64("provider-id", 0, "Numeric App Store Connect provider ID to create the app for")
 	publicProviderID := fs.String("public-provider-id", "", "Public App Store Connect provider/team ID to create the app for")
 	providerName := fs.String("provider-name", "", "App Store Connect provider/team name to create the app for (see asc web providers list)")
+	teamID := fs.String("team-id", "", "Apple Developer team ID (for example A1B2C3D4E5) of the App Store Connect provider to create the app for")
 	autoRename := fs.Bool("auto-rename", true, "Retry with unique name suffix if app name is already taken")
 	ifExists := shared.BindIfExistsFlag(fs, webAppCreateIfExistsModes...)
 	access := fs.String("access", "", "App access after create: full or limited")
@@ -294,7 +295,7 @@ Authentication:
 Provider (team):
   The app is created for the web session's current App Store Connect provider,
   printed before the create request. When the Apple Account belongs to several
-  teams, pass --provider-name, --public-provider-id or --provider-id; the
+  teams, pass --team-id, --provider-name, --public-provider-id or --provider-id; the
   cached session is switched to that provider first. asc web providers list
   shows the providers.
 
@@ -360,6 +361,7 @@ Examples:
 					ProviderID:       *providerID,
 					PublicProviderID: *publicProviderID,
 					ProviderName:     *providerName,
+					TeamID:           *teamID,
 				},
 				AutoRename: *autoRename,
 				IfExists:   ifExistsMode,
